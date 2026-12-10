@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="app/src/main/res/drawable/ic_launcher_foreground.xml
+"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Glass Tube Outline -->
+    <path
+        android:pathData="M41,24 L41,74 A13,13 0 0,0 67,74 L67,24"
+        android:strokeWidth="3.5"
+        android:strokeColor="#E1E6F9"
+        android:strokeLineCap="round"
+        android:fillColor="#1FFFFFFF" />
+
+    <!-- Bottom Amber Ball -->
+    <path
+        android:pathData="M54,65 m-8.5,0 a8.5,8.5 0 1,0 17,0 a8.5,8.5 0 1,0 -17,0"
+        android:fillColor="#FFD740" />
+
+    <!-- Mid-Low Emerald Ball -->
+    <path
+        android:pathData="M54,47 m-8.5,0 a8.5,8.5 0 1,0 17,0 a8.5,8.5 0 1,0 -17,0"
+        android:fillColor="#69F0AE" />
+
+    <!-- Mid-High Ocean Ball -->
+    <path
+        android:pathData="M54,29 m-8.5,0 a8.5,8.5 0 1,0 17,0 a8.5,8.5 0 1,0 -17,0"
+        android:fillColor="#40C4FF" />
+
+    <!-- Floating Crimson Ball -->
+    <path
+        android:pathData="M54,13 m-7.5,0 a7.5,7.5 0 1,0 15,0 a7.5,7.5 0 1,0 -15,0"
+        android:fillColor="#FF5252" />
+</vector>
