@@ -32,9 +32,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionInRoot
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -49,13 +48,12 @@ fun TubeItem(
     hiddenTopSlotIndex: Int?,
     shakeTrigger: Int,
     ballSize: Dp,
-    onRimPositioned: (rimCenterInRoot: Offset) -> Unit,
-    onSlotPositioned: (slotIndex: Int, centerInRoot: Offset) -> Unit,
+    onRimCoords: (LayoutCoordinates) -> Unit,
+    onSlotCoords: (slotIndex: Int, coords: LayoutCoordinates) -> Unit,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val shakeOffset = remember { Animatable(0f) }
-    val density = LocalDensity.current
 
     LaunchedEffect(shakeTrigger) {
         if (shakeTrigger > 0) {
@@ -100,16 +98,7 @@ fun TubeItem(
             modifier = Modifier
                 .width(tubeWidth)
                 .height(tubeHeight)
-                .onGloballyPositioned { coords ->
-                    val pos = coords.positionInRoot()
-                    val halfBallPx = with(density) { (ballSize * 0.55f).toPx() }
-                    onRimPositioned(
-                        Offset(
-                            x = pos.x + coords.size.width / 2f,
-                            y = pos.y - halfBallPx
-                        )
-                    )
-                }
+                .onGloballyPositioned(onRimCoords)
                 .drawBehind {
                     val strokePx = 2.5.dp.toPx()
                     val cornerRadius = size.width / 2f
@@ -163,14 +152,7 @@ fun TubeItem(
                     Box(
                         modifier = Modifier
                             .size(ballSize)
-                            .onGloballyPositioned { coords ->
-                                val pos = coords.positionInRoot()
-                                val center = Offset(
-                                    x = pos.x + coords.size.width / 2f,
-                                    y = pos.y + coords.size.height / 2f
-                                )
-                                onSlotPositioned(slotIndex, center)
-                            },
+                            .onGloballyPositioned { onSlotCoords(slotIndex, it) },
                         contentAlignment = Alignment.Center
                     ) {
                         if (ball != null && !isHidden) {
