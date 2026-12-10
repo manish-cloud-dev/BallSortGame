@@ -53,6 +53,7 @@ import com.ballsort.core.designsystem.components.GlossyBall
 import kotlinx.coroutines.CancellationException
 import kotlin.math.min
 import kotlin.math.roundToInt
+import kotlin.math.sin
 
 @Composable
 fun GameScreen(
@@ -64,7 +65,8 @@ fun GameScreen(
 
     val shakeCounters = remember { mutableStateMapOf<Int, Int>() }
     val slotCenters = remember { mutableStateMapOf<Pair<Int, Int>, Offset>() }
-    val rootOffset = remember { mutableStateOf(Offset.Zero) }
+    val rimCenters = remember { mutableStateMapOf<Int, Offset>() }
+    val boardOffset = remember { mutableStateOf(Offset.Zero) }
 
     PredictiveBackHandler { progress ->
         try {
@@ -93,7 +95,6 @@ fun GameScreen(
                     )
                 )
             )
-            .onGloballyPositioned { rootOffset.value = it.positionInRoot() }
             .systemBarsPadding()
     ) {
         Column(
@@ -146,7 +147,9 @@ fun GameScreen(
 
             Spacer(modifier = Modifier.weight(1f))
             BoxWithConstraints(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .onGloballyPositioned { boardOffset.value = it.positionInRoot() },
                 contentAlignment = Alignment.Center
             ) {
                 val totalTubes = state.tubes.size.coerceAtLeast(1)
@@ -175,6 +178,9 @@ fun GameScreen(
                                     hiddenTopSlotIndex = hiddenSlot,
                                     shakeTrigger = shakeCounters[tube.id] ?: 0,
                                     ballSize = ballSize,
+                                    onRimPositioned = { rimCenter ->
+                                        rimCenters[tube.id] = rimCenter
+                                    },
                                     onSlotPositioned = { slotIdx, center ->
                                         slotCenters[tube.id to slotIdx] = center
                                     },
@@ -188,39 +194,79 @@ fun GameScreen(
                 flyingBall?.let { anim ->
                     val start = slotCenters[anim.fromTubeId to anim.fromSlotIndex]
                     val end = slotCenters[anim.toTubeId to anim.toSlotIndex]
-                    if (start != null && end != null) {
+                    val sourceRim = rimCenters[anim.fromTubeId]
+                    val targetRim = rimCenters[anim.toTubeId]
+
+                    if (start != null && end != null && sourceRim != null && targetRim != null) {
                         val progress = remember(anim.id) { Animatable(0f) }
                         LaunchedEffect(anim.id) {
                             progress.animateTo(
                                 targetValue = 1f,
-                                animationSpec = tween(durationMillis = 240, easing = FastOutSlowInEasing)
+                                animationSpec = tween(durationMillis = 360, easing = FastOutSlowInEasing)
                             )
                             viewModel.onFlightFinished(anim.id)
                         }
 
                         val t = progress.value
-                        val peakY = min(start.y, end.y) - with(LocalDensity.current) { 78.dp.toPx() }
-                        val control = Offset((start.x + end.x) / 2f, peakY)
-                        val oneMinusT = 1f - t
-                        val currentX = oneMinusT * oneMinusT * start.x +
-                            2f * oneMinusT * t * control.x + t * t * end.x
-                        val currentY = oneMinusT * oneMinusT * start.y +
-                            2f * oneMinusT * t * control.y + t * t * end.y
+                        val density = LocalDensity.current
+                        val liftClearance = with(density) { 24.dp.toPx() }
+                        val exitPoint = Offset(sourceRim.x, sourceRim.y - liftClearance)
+                        val entryPoint = Offset(targetRim.x, targetRim.y - liftClearance)
+                        val popStart = Offset(start.x, min(start.y, sourceRim.y))
 
-                        val ballPx = with(LocalDensity.current) { (ballSize * 0.90f).toPx() }
-                        Box(modifier = Modifier.fillMaxSize()) {
-                            GlossyBall(
-                                ballColor = anim.color,
-                                modifier = Modifier
-                                    .size(ballSize * 0.90f)
-                                    .offset {
-                                        IntOffset(
-                                            (currentX - rootOffset.value.x - ballPx / 2f).roundToInt(),
-                                            (currentY - rootOffset.value.y - ballPx / 2f).roundToInt()
-                                        )
-                                    }
-                            )
+                        val pos: Offset = when {
+                            // Stage 1: Pop straight up out of source tube
+                            t < 0.22f -> {
+                                val st = t / 0.22f
+                                Offset(
+                                    x = popStart.x,
+                                    y = popStart.y + (exitPoint.y - popStart.y) * st
+                                )
+                            }
+                            // Stage 2: Smooth parabolic arc above rims
+                            t < 0.68f -> {
+                                val st = (t - 0.22f) / 0.46f
+                                val oneMinusSt = 1f - st
+                                val arcPeakY = min(exitPoint.y, entryPoint.y) - with(density) { 36.dp.toPx() }
+                                val control = Offset((exitPoint.x + entryPoint.x) / 2f, arcPeakY)
+                                Offset(
+                                    x = oneMinusSt * oneMinusSt * exitPoint.x +
+                                        2f * oneMinusSt * st * control.x + st * st * entryPoint.x,
+                                    y = oneMinusSt * oneMinusSt * exitPoint.y +
+                                        2f * oneMinusSt * st * control.y + st * st * entryPoint.y
+                                )
+                            }
+                            // Stage 3: Gravity drop into target slot
+                            t < 0.90f -> {
+                                val st = (t - 0.68f) / 0.22f
+                                val easeIn = st * st
+                                Offset(
+                                    x = entryPoint.x,
+                                    y = entryPoint.y + (end.y - entryPoint.y) * easeIn
+                                )
+                            }
+                            // Stage 4: Subtle damped landing bounce at target slot
+                            else -> {
+                                val st = (t - 0.90f) / 0.10f
+                                val bounceHeight = with(density) { 6.dp.toPx() }
+                                val rebound = sin(st * Math.PI).toFloat() * bounceHeight
+                                Offset(x = end.x, y = end.y - rebound)
+                            }
                         }
+
+                        val ballPx = with(density) { (ballSize * 0.90f).toPx() }
+                        GlossyBall(
+                            ballColor = anim.color,
+                            modifier = Modifier
+                                .align(Alignment.TopStart)
+                                .size(ballSize * 0.90f)
+                                .offset {
+                                    IntOffset(
+                                        (pos.x - boardOffset.value.x - ballPx / 2f).roundToInt(),
+                                        (pos.y - boardOffset.value.y - ballPx / 2f).roundToInt()
+                                    )
+                                }
+                        )
                     }
                 }
             }
