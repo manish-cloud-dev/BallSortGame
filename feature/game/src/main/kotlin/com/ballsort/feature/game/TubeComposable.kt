@@ -25,14 +25,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -47,7 +48,8 @@ fun TubeItem(
     hiddenTopSlotIndex: Int?,
     shakeTrigger: Int,
     ballSize: Dp,
-    onSlotPositioned: (slotIndex: Int, centerInRoot: Offset) -> Unit,
+    onRimCoords: (LayoutCoordinates) -> Unit,
+    onSlotCoords: (slotIndex: Int, coords: LayoutCoordinates) -> Unit,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -63,8 +65,11 @@ fun TubeItem(
     }
 
     val liftOffset by animateDpAsState(
-        targetValue = if (isSelected) (-18).dp else 0.dp,
-        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+        targetValue = if (isSelected) (-24).dp else 0.dp,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMediumLow
+        ),
         label = "ballLift"
     )
 
@@ -87,13 +92,13 @@ fun TubeItem(
             ),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        // Headspace for floating ball
-        Spacer(modifier = Modifier.height(22.dp))
+        Spacer(modifier = Modifier.height(26.dp))
 
         Box(
             modifier = Modifier
                 .width(tubeWidth)
                 .height(tubeHeight)
+                .onGloballyPositioned(onRimCoords)
                 .drawBehind {
                     val strokePx = 2.5.dp.toPx()
                     val cornerRadius = size.width / 2f
@@ -104,12 +109,11 @@ fun TubeItem(
                         )
                     )
 
-                    // Open-top glass tube path
                     val path = Path().apply {
                         moveTo(strokePx, 0f)
                         lineTo(strokePx, size.height - cornerRadius)
                         arcTo(
-                            rect = androidx.compose.ui.geometry.Rect(
+                            rect = Rect(
                                 left = strokePx,
                                 top = size.height - 2 * cornerRadius,
                                 right = size.width - strokePx,
@@ -129,7 +133,6 @@ fun TubeItem(
                         style = Stroke(width = strokePx, cap = StrokeCap.Round)
                     )
 
-                    // Rim highlight
                     drawRoundRect(
                         color = borderColor.copy(alpha = 0.35f),
                         topLeft = Offset(0f, -2.dp.toPx()),
@@ -149,14 +152,7 @@ fun TubeItem(
                     Box(
                         modifier = Modifier
                             .size(ballSize)
-                            .onGloballyPositioned { coords ->
-                                val pos = coords.positionInRoot()
-                                val center = Offset(
-                                    x = pos.x + coords.size.width / 2f,
-                                    y = pos.y + coords.size.height / 2f
-                                )
-                                onSlotPositioned(slotIndex, center)
-                            },
+                            .onGloballyPositioned { onSlotCoords(slotIndex, it) },
                         contentAlignment = Alignment.Center
                     ) {
                         if (ball != null && !isHidden) {
@@ -173,4 +169,3 @@ fun TubeItem(
         }
     }
 }
-
